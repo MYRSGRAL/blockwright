@@ -253,7 +253,8 @@ def build_parser():
         choices=["auto", "value", "end"],
         default="auto",
         help="оформление return: auto — «Конец» для return без значения "
-        "и для return 0 в main, value — всегда «Возврат …», "
+        "и для числового кода main в учебной схеме (return 0 в подробной), "
+        "value — показывать значение, "
         "end — всегда «Конец»",
     )
     ap.add_argument(

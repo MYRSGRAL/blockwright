@@ -309,7 +309,7 @@ class GeometryTests(unittest.TestCase):
                     )
                 )
 
-    def test_nonzero_main_return_is_visible(self) -> None:
+    def test_nonzero_main_return_is_visible_in_value_mode(self) -> None:
         fn = M.Function(
             "main",
             "main()",
@@ -320,7 +320,9 @@ class GeometryTests(unittest.TestCase):
             "cpp",
             M.Seq([M.Return("-1", main=True)]),
         )
-        self.assertIn("Возврат -1", render_svg(layout_function(fn, options())))
+        self.assertIn(
+            "Возврат -1", render_svg(layout_function(fn, options(return_style="value")))
+        )
 
     def test_document_port_is_on_wave(self) -> None:
         shape = make_shape("output", "Вывод результата", options())
@@ -453,6 +455,10 @@ class GeometryTests(unittest.TestCase):
         frame = layout_function(
             M.Function("main", "main()", "main", "", "", 1, "cpp", body), options()
         )
+        self.assertNotIn("Возврат 1", render_svg(frame))
+        error_output = next(s for s in frame.shapes if s["text"] == "Ошибка")
+        error_return = next(e for e in frame.edges if e.get("return_value") == "1")
+        self.assertEqual(error_return["points"][0], shape_port(error_output, "bottom"))
         for shape in [s for s in frame.shapes if s["kind"] == M.OUTPUT]:
             origin = shape_port(shape, "bottom")
             edges = [e for e in frame.edges if e["points"][0] == origin]

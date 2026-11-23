@@ -11,6 +11,7 @@ break / continue become open edges (pend) that bubble outwards along free
 lanes until the loop or switch they belong to closes them.
 """
 
+import re
 from typing import Any
 
 from . import model as M
@@ -294,9 +295,11 @@ def layout_simple(item, opts):
     return f
 
 
-def layout_return(item: Any, opts: Any) -> Frame:
-    """Сохраняет значение возврата и передаёт выход до границы функции."""
-    if item.value and not (item.main and item.value.strip() in {"0", "+0", "-0"}):
+def layout_return(item: M.Return, opts: Any) -> Frame:
+    """Передаёт выход к общему концу функции и сохраняет значение на ребре."""
+    style = getattr(opts, "return_style", "auto")
+    main_exit_code = item.main and re.fullmatch(r"[+-]?[0-9]+", item.value.strip())
+    if item.value and style != "end" and not (style == "auto" and main_exit_code):
         f = layout_simple(M.Simple(M.PROCESS, "Возврат " + item.value), opts)
         point = f.exit
     else:
