@@ -41,6 +41,37 @@ int main() {
 
 
 class CharacterLine(unittest.TestCase):
+    def test_sizeof_buffer_read_before_strlen(self) -> None:
+        code = """
+        int main() {
+            char text[1001];
+            if (!std::cin.getline(text, sizeof(text))) {
+                std::cout << "Ошибка чтения";
+                return 1;
+            }
+            int i = std::strlen(text);
+            while (i > 0) { i--; }
+        }
+        """
+        items = build(code).items
+        read = M.Simple(M.INPUT, "Ввод text")
+        start = items.index(read)
+        self.assertEqual(items[start + 1], M.Simple(M.PROCESS, "i = std::strlen(text)"))
+        for variant, options in (
+            (code, {"checks": "show"}),
+            (code, {"study": False}),
+            (code.replace("sizeof(text)", "sizeof(other)"), {}),
+            (code.replace("strlen(text)", "strlen(other)"), {}),
+            (code.replace('std::cout << "Ошибка', 'audit(); std::cout << "Ошибка'), {}),
+        ):
+            with self.subTest(variant=variant, options=options):
+                self.assertTrue(
+                    any(
+                        isinstance(item, M.If) and "getline" in item.cond
+                        for item in walk(build(variant, **options))
+                    )
+                )
+
     def test_inline_length_before_splitting(self) -> None:
         code = """
         int main() {

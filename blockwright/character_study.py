@@ -5,6 +5,22 @@ from typing import Any
 from . import model as M
 
 
+def length_initializer(b: Any, declaration: Any) -> tuple[Any, Any] | None:
+    declarators = declaration.children_by_field_name("declarator")
+    if (
+        b.raw(declaration.child_by_field_name("type")) != "int"
+        or len(declaration.named_children) != 2
+        or len(declarators) != 1
+        or declarators[0].type != "init_declarator"
+    ):
+        return None
+    target = declarators[0].child_by_field_name("declarator")
+    value = b._unwrap(declarators[0].child_by_field_name("value"))
+    if target is None or target.type != "identifier" or value is None:
+        return None
+    return target, value
+
+
 def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | None:
     """Сворачиваем только цельный известный протокол без посторонних эффектов."""
     b = r.b
@@ -18,7 +34,7 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
     if call is None or call.type != "call_expression":
         return None
     function = call.child_by_field_name("function")
-    if function.type != "field_expression":
+    if function is None or function.type != "field_expression":
         return None
     owner = function.child_by_field_name("argument")
     if not any(b._name(owner, stream) for stream in ("cin", "wcin")):
@@ -28,7 +44,7 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
     if args is None or len(args) != 2 or args[0].type != "identifier":
         return None
     name = b.raw(args[0])
-    if not r.character_buffer(name) or args[1].type != "number_literal":
+    if not r.character_buffer(name):
         return None
     # Указатель/ссылка на буфер не должен обходить распознаваемый протокол.
     if any(
@@ -38,22 +54,51 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
         for child in r.walk(node)
     ):
         return None
-    capacity = b.raw(args[1])
+    bound = args[1]
+    if bound.type == "sizeof_expression" and length.type == "declaration":
+        operand = b._unwrap(bound.child_by_field_name("value"))
+        buffer = r.declarations[name][1]
+        initializer = length_initializer(b, length)
+        if (
+            not b._name(owner, "cin")
+            or operand is None
+            or operand.type != "identifier"
+            or b.raw(operand) != name
+            or buffer.end_byte > read.start_byte
+            or b.raw(buffer.child_by_field_name("type")) != "char"
+            or initializer is None
+        ):
+            return None
+        target, value = initializer
+        if value.type != "call_expression" or not b._name(
+            value.child_by_field_name("function"), "strlen"
+        ):
+            return None
+        values = b.call_args(value)
+        if (
+            len(values) != 1
+            or values[0].type != "identifier"
+            or b.raw(values[0]) != name
+        ):
+            return None
+        return (
+            position + 2,
+            name,
+            [M.Simple(M.PROCESS, f"{b.raw(target)} = {b.raw(value)}")],
+        )
+
+    if bound.type != "number_literal":
+        return None
+    capacity = b.raw(bound)
     if len(capacity) > 5 or not capacity.isdecimal() or not 1 <= int(capacity) <= 32767:
         return None
 
     if length.type == "declaration":
-        declarators = length.children_by_field_name("declarator")
-        if (
-            b.raw(length.child_by_field_name("type")) != "int"
-            or len(length.named_children) != 2
-            or len(declarators) != 1
-            or declarators[0].type != "init_declarator"
-        ):
+        initializer = length_initializer(b, length)
+        if initializer is None:
             return None
-        target = declarators[0].child_by_field_name("declarator")
-        value = b._unwrap(declarators[0].child_by_field_name("value"))
-        if target is None or target.type != "identifier" or b.op_of(value) != "-":
+        target, value = initializer
+        if b.op_of(value) != "-":
             return None
         count, correction = b.sides(value)
         if (
