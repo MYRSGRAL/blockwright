@@ -22,12 +22,12 @@ def length_initializer(b: Any, declaration: Any) -> tuple[Any, Any] | None:
 
 
 def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | None:
-    """Сворачиваем только цельный известный протокол без посторонних эффектов."""
+    """Распознаём ввод строки и, при наличии, известный протокол её обработки."""
     b = r.b
     nodes = r.nodes[position : position + 4]
-    if len(nodes) < 2 or not all(r.macro_free(node) for node in nodes[:2]):
+    read = nodes[0]
+    if not r.macro_free(read):
         return None
-    read, length = nodes[:2]
     if read.type != "if_statement" or not r.error_exit(read, set(), numeric_exit=True):
         return None
     call = r.negated(r.condition(read))
@@ -46,6 +46,14 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
     name = b.raw(args[0])
     if not r.character_buffer(name):
         return None
+    declaration, buffer = r.declarations[name]
+    wide = b._name(owner, "wcin")
+    expected_type = "wchar_t" if wide else "char"
+    if (
+        declaration >= position
+        or b.raw(buffer.child_by_field_name("type")) != expected_type
+    ):
+        return None
     # Указатель/ссылка на буфер не должен обходить распознаваемый протокол.
     if any(
         child.type in {"pointer_expression", "reference_declarator"}
@@ -55,17 +63,19 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
     ):
         return None
     bound = args[1]
-    if bound.type == "sizeof_expression" and length.type == "declaration":
+    length = nodes[1] if len(nodes) > 1 and r.macro_free(nodes[1]) else None
+    if (
+        bound.type == "sizeof_expression"
+        and length is not None
+        and length.type == "declaration"
+    ):
         operand = b._unwrap(bound.child_by_field_name("value"))
-        buffer = r.declarations[name][1]
         initializer = length_initializer(b, length)
         if (
-            not b._name(owner, "cin")
+            wide
             or operand is None
             or operand.type != "identifier"
             or b.raw(operand) != name
-            or buffer.end_byte > read.start_byte
-            or b.raw(buffer.child_by_field_name("type")) != "char"
             or initializer is None
         ):
             return None
@@ -90,9 +100,38 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
     if bound.type != "number_literal":
         return None
     capacity = b.raw(bound)
-    if len(capacity) > 5 or not capacity.isdecimal() or not 1 <= int(capacity) <= 32767:
+    size = next(
+        (
+            b.raw(decl.child_by_field_name("size"))
+            for decl in buffer.children_by_field_name("declarator")
+            if decl.type == "array_declarator"
+            and b.raw(decl.child_by_field_name("declarator")) == name
+        ),
+        "",
+    )
+    if (
+        capacity.startswith("0")
+        or len(capacity) > 5
+        or not capacity.isdecimal()
+        or not 1 <= int(capacity) <= 32767
+        or size.startswith("0")
+        or len(size) > 10
+        or not size.isdecimal()
+        or int(size) < int(capacity)
+    ):
         return None
+    if length is not None:
+        protocol = line_processing(r, position, name, stream, nodes[1:])
+        if protocol is not None:
+            return protocol
+    return position + 1, name, []
 
+
+def line_processing(
+    r: Any, position: int, name: str, stream: str, nodes: list[Any]
+) -> tuple[int, str, list[M.Simple]] | None:
+    b = r.b
+    length = nodes[0]
     if length.type == "declaration":
         initializer = length_initializer(b, length)
         if initializer is None:
@@ -106,33 +145,15 @@ def line_protocol(r: Any, position: int) -> tuple[int, str, list[M.Simple]] | No
             or r.member(r.negated(correction), stream, "eof") != []
         ):
             return None
-        buffer = r.declarations[name][1]
-        size = next(
-            (
-                b.raw(decl.child_by_field_name("size"))
-                for decl in buffer.children_by_field_name("declarator")
-                if decl.type == "array_declarator"
-                and b.raw(decl.child_by_field_name("declarator")) == name
-            ),
-            "",
-        )
-        if (
-            capacity.startswith("0")
-            or size.startswith("0")
-            or len(size) > 10
-            or not size.isdecimal()
-            or int(size) < int(capacity)
-        ):
-            return None
         return (
             position + 2,
             name,
             [M.Simple(M.PROCESS, f"{b.raw(target)} = {b.raw(value)}")],
         )
 
-    if len(nodes) != 4 or not all(r.macro_free(node) for node in nodes[2:]):
+    if len(nodes) != 3 or not all(r.macro_free(node) for node in nodes[1:]):
         return None
-    correction, loop = nodes[2:]
+    correction, loop = nodes[1:]
     assignment = b._expr(length)
     if (
         assignment is None

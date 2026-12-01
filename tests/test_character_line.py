@@ -104,11 +104,63 @@ class CharacterLine(unittest.TestCase):
         for unsafe in (
             code.replace("text[1001]", "text[10]"),
             code.replace("text[1001]", "text[01001]"),
-            code.replace("int length", "unsigned char length"),
-            code.replace("wcin.eof()", "other.eof()"),
             code.replace('wcout << L"Ошибка', 'audit(); wcout << L"Ошибка'),
         ):
             self.assertNotIn(M.Simple(M.INPUT, "Ввод text"), build(unsafe).items)
+        # Нераспознанное вычисление длины остаётся отдельным действием.
+        for variant in (
+            code.replace("int length", "unsigned char length"),
+            code.replace("wcin.eof()", "other.eof()"),
+        ):
+            with self.subTest(code=variant):
+                compact = build(variant).items
+                start = compact.index(M.Simple(M.INPUT, "Ввод text"))
+                explicit = build(variant, checks="show").items
+                guard = next(
+                    i for i, item in enumerate(explicit) if isinstance(item, M.If)
+                )
+                self.assertEqual(compact[start + 1 :], explicit[guard + 1 :])
+
+    def test_wide_line_followed_by_null_terminated_scan(self) -> None:
+        code = r"""
+        int main() {
+            wchar_t text[1001];
+            wcout << L"Введите текст";
+            if (!wcin.getline(text, 1001)) {
+                wcout << L"Ошибка чтения" << endl;
+                return 1;
+            }
+            int count = 0;
+            int first = 0;
+            for (int i = 0; text[i] != L'\0'; i++) {
+                if (iswalpha(text[i])) {
+                    if (i == 0 || !iswalpha(text[i - 1])) { first = i; }
+                    if (!iswalpha(text[i + 1]) &&
+                        towlower(text[first]) == towlower(text[i])) { count++; }
+                }
+            }
+            wcout << count;
+        }
+        """
+        body = build(code)
+        self.assertEqual(body.items[0], M.Simple(M.INPUT, "Ввод text"))
+        decisions = [item.cond for item in walk(body) if isinstance(item, M.If)]
+        self.assertTrue(any("towlower(text[first])" in cond for cond in decisions))
+        self.assertFalse(any("getline" in cond for cond in decisions))
+        for variant, options in (
+            (code, {"checks": "show"}),
+            (code, {"study": False}),
+            (code.replace("getline(text, 1001)", "getline(text, 1002)"), {}),
+            (code.replace("getline(text, 1001)", "getline(text, 01001)"), {}),
+            (code.replace("wchar_t text", "char text"), {}),
+        ):
+            with self.subTest(code=variant, options=options):
+                self.assertTrue(
+                    any(
+                        isinstance(item, M.If) and "getline" in item.cond
+                        for item in walk(build(variant, **options))
+                    )
+                )
 
     def test_line_protocol_is_compact_but_algorithm_is_preserved(self) -> None:
         body = build(CODE)
