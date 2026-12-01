@@ -24,8 +24,55 @@ int main() {
 }
 """
 
+LETTER_CODE = r"""
+#include <cwctype>
+#include <iostream>
+#include <string>
+using namespace std;
+int main() {
+    const wstring words[] = {L"мама", L"рама", L"ёж"};
+    wstring letter;
+    int count = 0;
+    wcout << L"Введите одну букву: ";
+    if (!(wcin >> letter) || letter.size() != 1 || !iswalpha(letter[0])) {
+        wcout << L"Ошибка: нужна одна буква." << endl;
+        return 1;
+    }
+    for (const wstring& word : words) {
+        if (word.find(letter) != wstring::npos) { count++; }
+    }
+    wcout << L"Количество слов: " << count << endl;
+    return 0;
+}
+"""
+
 
 class CharacterInput(unittest.TestCase):
+    def test_wide_letter_guard_becomes_input(self) -> None:
+        body = build(LETTER_CODE)
+        self.assertIn(M.Simple(M.INPUT, "Ввод letter"), body.items)
+        self.assertEqual(
+            [branch.cond for branch in walk(body) if isinstance(branch, M.If)],
+            ["word.find(letter) != wstring::npos"],
+        )
+
+    def test_wide_letter_guard_preserved_outside_recognized_pattern(self) -> None:
+        cases = (
+            (LETTER_CODE, {"checks": "show"}),
+            (LETTER_CODE, {"study": False}),
+            (LETTER_CODE.replace("iswalpha", "audit"), {}),
+            (LETTER_CODE.replace("letter[0]", "letter[1]"), {}),
+            (LETTER_CODE.replace("return 1;", "audit(); return 1;"), {}),
+        )
+        for code, options in cases:
+            with self.subTest(code=code, options=options):
+                self.assertTrue(
+                    any(
+                        isinstance(branch, M.If) and "letter.size()" in branch.cond
+                        for branch in walk(build(code, **options))
+                    )
+                )
+
     def test_width_between_prompt_and_read_does_not_leave_prompt_output(self) -> None:
         code = CODE.replace(
             "if (!(wcin >> word))",

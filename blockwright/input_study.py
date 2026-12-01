@@ -659,6 +659,54 @@ class _Recognizer:
         self.text_groups[id(group)] = name, position
         return group
 
+    def wide_character_candidate(self, position: int) -> InputGroup | None:
+        node = self.nodes[position]
+        if node.type != "if_statement" or not self.error_exit(
+            node, set(), numeric_exit=True
+        ):
+            return None
+        condition = self.condition(node)
+        atoms = self.atoms(condition) if condition is not None else []
+        if len(atoms) != 3:
+            return None
+        read_failure, length_check, letter_check = atoms
+        target = self.failed_read(read_failure, "")
+        if target is None or target.type != "identifier":
+            return None
+        source, _ = self.b.sides(self.negated(read_failure))
+        name = self.b.raw(target)
+        declaration = self.declarations.get(name)
+        if (
+            not self.b._name(source, "wcin")
+            or declaration is None
+            or declaration[0] >= position
+            or "wstring" in self.b._type_names
+            or not self.b._name(declaration[1].child_by_field_name("type"), "wstring")
+        ):
+            return None
+
+        measure, length = self.b.sides(length_check)
+        if (
+            self.b.op_of(length_check) != "!="
+            or self.b.raw(length) != "1"
+            or not any(
+                self.member(measure, name, method) == []
+                for method in ("size", "length")
+            )
+        ):
+            return None
+        predicate = self.negated(letter_check)
+        if (
+            predicate is None
+            or predicate.type != "call_expression"
+            or not self.b._name(predicate.child_by_field_name("function"), "iswalpha")
+        ):
+            return None
+        arguments = self.b.call_args(predicate)
+        if len(arguments) != 1 or not self.character_at_zero(arguments[0], name):
+            return None
+        return InputGroup(position + 1, "Ввод " + name)
+
     def character_length_guard(
         self, condition: Any, end: int, reads: dict[str, list[int]]
     ) -> bool:
@@ -1862,6 +1910,7 @@ def collect_input_groups(builder: Any, block: Any, nodes: list[Any]) -> InputPla
             or recognizer.ranked_candidate(position)
             or recognizer.character_line_candidate(position)
             or recognizer.character_candidate(position)
+            or recognizer.wide_character_candidate(position)
             or recognizer.direct(position)
             or recognizer.text_candidate(position)
             if main_block
