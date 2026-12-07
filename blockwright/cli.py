@@ -39,6 +39,7 @@ class Opts:
     checks: str = "hide"
     page_height: float = 0.0
     page_width: float = 605.0
+    hide_declarations: bool = False
 
     def __post_init__(self) -> None:
         if self.io_style is None:
@@ -219,6 +220,11 @@ def build_parser():
         choices=["hide", "show"],
         default="hide",
         help="hide — убрать распознанные служебные проверки; show — показать ветки ошибок",
+    )
+    ap.add_argument(
+        "--hide-declarations",
+        action="store_true",
+        help="скрыть простые объявления без инициализации в учебной схеме",
     )
     ap.add_argument(
         "--page-height",
@@ -516,6 +522,7 @@ def main(argv=None):
         checks=args.checks,
         page_height=args.page_height,
         page_width=args.page_width,
+        hide_declarations=args.hide_declarations,
     )
 
     files = P.discover(paths, recursive=not args.no_recursive, only=only)

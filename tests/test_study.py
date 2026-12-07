@@ -23,6 +23,7 @@ def options(study: bool = True, checks: str = "show") -> SimpleNamespace:
         for_style="decision",
         return_style="auto",
         end_label="Конец",
+        hide_declarations=True,
     )
 
 

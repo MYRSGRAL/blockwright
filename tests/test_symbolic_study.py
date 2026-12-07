@@ -19,7 +19,8 @@ def build(code: str, *, study: bool = True, style: str = "symbols") -> M.Seq:
     tree, spec, errors = P.parse_source(src, P.guess_language("symbols.cpp", code))
     source = project.Source("symbols.cpp", src, spec, tree, errors)
     known = P.collect_known_names(src, tree.root_node, spec)
-    return project.charts(source, Opts(study=study, io_style=style), known)[0].body
+    opts = Opts(study=study, io_style=style, hide_declarations=True)
+    return project.charts(source, opts, known)[0].body
 
 
 class SymbolicStudy(unittest.TestCase):

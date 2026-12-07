@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 from blockwright import vendored
 
@@ -35,8 +36,77 @@ cout<<"Упорядоченная матрица:";
 for(i=0;i<n;i++){for(j=0;j<m;j++){cout<<a[i][j]<<" ";}cout<<"\n";}
 return 0;}"""
 
+WORD_COUNT = r"""#include <cwctype>
+#include <iostream>
+#include <locale>
+#include <string>
+using namespace std;
+int main() {
+    locale::global(locale(""));
+    int n;
+    wstring words[100];
+    wstring letter;
+    int count = 0;
+    wcout << L"Введите количество слов (от 1 до 100): " << endl;
+    if (!(wcin >> n) || n < 1 || n > 100) {
+        wcout << L"Ошибка: нужно число от 1 до 100." << endl;
+        return 1;
+    }
+    wcout << L"Введите слова через пробел: " << endl;
+    for (int i = 0; i < n; i++) {
+        wcin >> words[i];
+    }
+    wcout << L"Введите одну букву: " << endl;
+    if (!(wcin >> letter) || letter.size() != 1 || !iswalpha(letter[0])) {
+        wcout << L"Ошибка: нужна одна буква." << endl;
+        return 1;
+    }
+    for (int i = 0; i < n; i++) {
+        if (words[i].find(letter) != wstring::npos) {
+            count++;
+        }
+    }
+    wcout << L"Количество слов: " << count << endl;
+    return 0;
+}
+"""
+
 
 class DefaultStudy(unittest.TestCase):
+    def test_word_count_svg_shows_variables_and_preserves_input(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "words.cpp"
+            source.write_text(WORD_COUNT, encoding="utf-8")
+            for name, flags in (
+                ("default", []),
+                ("compact", ["--hide-declarations"]),
+            ):
+                with self.subTest(profile=name):
+                    out = root / name
+                    self.assertEqual(
+                        main([str(source), "--no-ui", "-q", "-o", str(out), *flags]),
+                        0,
+                    )
+                    svg = ElementTree.parse(out / "words__main.svg")
+                    labels = {
+                        "".join(node.itertext()).strip()
+                        for node in svg.iter("{http://www.w3.org/2000/svg}text")
+                    }
+                    self.assertEqual("int n" in labels, name == "default")
+                    self.assertLessEqual(
+                        {
+                            "wstring words[100]",
+                            "wstring letter",
+                            "count = 0",
+                            "n",
+                            "words[i]",
+                            "letter",
+                            "count",
+                        },
+                        labels,
+                    )
+
     def test_sorting_source_generates_approved_structure_without_flags(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source_path = Path(directory) / "sorting.cpp"
@@ -81,7 +151,7 @@ class DefaultStudy(unittest.TestCase):
                 chart.body,
             )
             frame, options = layout_for_report(fn, Opts())
-            self.assertEqual(len(frame.shapes), 19)
+            self.assertEqual(len(frame.shapes), 21)
             self.assertEqual(options.page_height, 0)
             self.assertEqual(validate_geometry(frame), [])
             self.assertEqual(validate_ports(frame), [])

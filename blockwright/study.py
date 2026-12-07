@@ -431,6 +431,10 @@ class StudyBuilder(Builder):
         declarations = node.children_by_field_name("declarator")
         if not declarations:
             return None
+        if not getattr(self.opts, "hide_declarations", False) and any(
+            decl.type != "init_declarator" for decl in declarations
+        ):
+            return None
         texts = []
         for decl in declarations:
             if decl.type == "identifier":
