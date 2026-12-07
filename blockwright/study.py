@@ -416,9 +416,11 @@ class StudyBuilder(Builder):
             return None
         if self._name(typ, "istringstream"):
             return self._string_stream_declaration(node)
+        wide_string = self._name(typ, "wstring")
         if typ is None or not (
             typ.type in {"primitive_type", "sized_type_specifier"}
             or self._name(typ, "string")
+            or wide_string
             or (self.raw(typ) == "wchar_t" and "wchar_t" not in self._shadowed)
         ):
             return None
@@ -430,10 +432,6 @@ class StudyBuilder(Builder):
             return None
         declarations = node.children_by_field_name("declarator")
         if not declarations:
-            return None
-        if not getattr(self.opts, "hide_declarations", False) and any(
-            decl.type != "init_declarator" for decl in declarations
-        ):
             return None
         texts = []
         for decl in declarations:
@@ -451,7 +449,7 @@ class StudyBuilder(Builder):
                 if size is None or size.type not in {"number_literal", "identifier"}:
                     return None
                 continue
-            if decl.type != "init_declarator":
+            if decl.type != "init_declarator" or wide_string:
                 return None
             target = decl.child_by_field_name("declarator")
             value = decl.child_by_field_name("value")

@@ -73,39 +73,25 @@ int main() {
 
 
 class DefaultStudy(unittest.TestCase):
-    def test_word_count_svg_shows_variables_and_preserves_input(self) -> None:
+    def test_word_count_svg_hides_declarations_and_preserves_input(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "words.cpp"
             source.write_text(WORD_COUNT, encoding="utf-8")
-            for name, flags in (
-                ("default", []),
-                ("compact", ["--hide-declarations"]),
-            ):
-                with self.subTest(profile=name):
-                    out = root / name
-                    self.assertEqual(
-                        main([str(source), "--no-ui", "-q", "-o", str(out), *flags]),
-                        0,
-                    )
-                    svg = ElementTree.parse(out / "words__main.svg")
-                    labels = {
-                        "".join(node.itertext()).strip()
-                        for node in svg.iter("{http://www.w3.org/2000/svg}text")
-                    }
-                    self.assertEqual("int n" in labels, name == "default")
-                    self.assertLessEqual(
-                        {
-                            "wstring words[100]",
-                            "wstring letter",
-                            "count = 0",
-                            "n",
-                            "words[i]",
-                            "letter",
-                            "count",
-                        },
-                        labels,
-                    )
+            out = root / "out"
+            self.assertEqual(main([str(source), "--no-ui", "-q", "-o", str(out)]), 0)
+            svg = ElementTree.parse(out / "words__main.svg")
+            labels = {
+                "".join(node.itertext()).strip()
+                for node in svg.iter("{http://www.w3.org/2000/svg}text")
+            }
+            self.assertEqual(
+                labels & {"int n", "wstring words[100]", "wstring letter"}, set()
+            )
+            self.assertLessEqual(
+                {"n", "words[i]", "letter", "count = 0", "count = count + 1", "count"},
+                labels,
+            )
 
     def test_sorting_source_generates_approved_structure_without_flags(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -151,7 +137,7 @@ class DefaultStudy(unittest.TestCase):
                 chart.body,
             )
             frame, options = layout_for_report(fn, Opts())
-            self.assertEqual(len(frame.shapes), 21)
+            self.assertEqual(len(frame.shapes), 19)
             self.assertEqual(options.page_height, 0)
             self.assertEqual(validate_geometry(frame), [])
             self.assertEqual(validate_ports(frame), [])

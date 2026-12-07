@@ -23,7 +23,6 @@ def options(study: bool = True, checks: str = "show") -> SimpleNamespace:
         for_style="decision",
         return_style="auto",
         end_label="Конец",
-        hide_declarations=True,
     )
 
 
@@ -172,6 +171,20 @@ class StudySemantics(unittest.TestCase):
         )
         texts = [i.text for i in body.items if isinstance(i, M.Simple)]
         self.assertEqual(texts, ['label = "имя"', "k = 0", "Widget work"])
+
+    def test_wide_string_keeps_explicit_construction(self) -> None:
+        body = chart(
+            "struct wstring{};int main(){"
+            "std::wstring words[100];std::wstring label=read();wstring custom;"
+            "}"
+        )
+        self.assertEqual(
+            body.items,
+            [
+                M.Simple(M.PROCESS, "wstring label=read()"),
+                M.Simple(M.PROCESS, "wstring custom"),
+            ],
+        )
 
     def test_dynamic_input_prompt_is_part_of_input_but_effects_remain(self) -> None:
         body = chart(

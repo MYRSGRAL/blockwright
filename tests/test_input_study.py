@@ -103,13 +103,7 @@ def build(code: str, *, checks: str = "hide", study: bool = True) -> M.Seq:
     known = P.collect_known_names(src, tree.root_node, spec)
     charts = project.charts(
         source,
-        Opts(
-            study=study,
-            checks=checks,
-            io_style="pretty",
-            for_style="decision",
-            hide_declarations=True,
-        ),
+        Opts(study=study, checks=checks, io_style="pretty", for_style="decision"),
         known,
     )
     return next(chart.body for chart in charts if chart.info["main"])
