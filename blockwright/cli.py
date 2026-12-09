@@ -39,6 +39,7 @@ class Opts:
     checks: str = "hide"
     page_height: float = 0.0
     page_width: float = 605.0
+    one_chart: bool = False
 
     def __post_init__(self) -> None:
         if self.io_style is None:
@@ -219,6 +220,11 @@ def build_parser():
         choices=["hide", "show"],
         default="hide",
         help="hide — убрать распознанные служебные проверки; show — показать ветки ошибок",
+    )
+    ap.add_argument(
+        "--one-chart",
+        action="store_true",
+        help="одна учебная схема C++ на файл с main, без служебного вывода",
     )
     ap.add_argument(
         "--page-height",
@@ -514,6 +520,7 @@ def main(argv=None):
         default_label=words["default"],
         study=args.detail == "study",
         checks=args.checks,
+        one_chart=args.one_chart,
         page_height=args.page_height,
         page_width=args.page_width,
     )
@@ -601,7 +608,7 @@ def main(argv=None):
             )
         infos = [
             i
-            for i in project.outline(source)
+            for i in project.chart_outline(source, opts)
             if match_name(i["name"], i["base"], args.only, args.exclude)
         ]
         made = 0

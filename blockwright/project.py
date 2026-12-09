@@ -2,6 +2,7 @@
 and the tests."""
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from . import model as M
 from . import parse as P
@@ -79,6 +80,23 @@ def outline(source: Source):
     return out
 
 
+def chart_outline(source: Source, opts: Any) -> list[dict]:
+    """Выбирает точки входа для профиля с одной схемой на файл."""
+    infos = outline(source)
+    if _one_chart(source, opts):
+        return [info for info in infos if info["name"] == "main" and info["main"]] or infos
+    return infos
+
+
+def _one_chart(source: Source, opts: Any) -> bool:
+    return (
+        source.spec.name == "cpp"
+        and getattr(opts, "one_chart", False)
+        and getattr(opts, "study", True)
+        and getattr(opts, "checks", "hide") == "hide"
+    )
+
+
 def _does_work(item):
     """False for module code that only sets constants and calls the user's
     functions (`if __name__ == "__main__": main()`): no chart for that."""
@@ -98,6 +116,13 @@ def charts(source: Source, opts, known, infos=None) -> list[Chart]:
         raise ValueError(
             f"{source.path}: ошибок синтаксиса: {source.errors}; схема не построена"
         )
+    selected = chart_outline(source, opts) if infos is None else infos
+    if _one_chart(source, opts):
+        from .compact import CompactProgram
+
+        program = CompactProgram(source, opts, known)
+        return [Chart(info, program.build(info)) for info in selected]
+
     builder_type = Builder
     if getattr(opts, "study", True) and source.spec.name == "cpp":
         from .study import StudyBuilder
@@ -105,7 +130,7 @@ def charts(source: Source, opts, known, infos=None) -> list[Chart]:
         builder_type = StudyBuilder
     builder = builder_type(source.src, opts, known, source.spec)
     out = []
-    for info in outline(source) if infos is None else infos:
+    for info in selected:
         body = builder.build_body(info["body"], is_main=info["main"])
         if info.get("program") and not _does_work(body):
             continue

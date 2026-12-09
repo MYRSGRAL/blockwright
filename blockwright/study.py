@@ -1421,6 +1421,10 @@ class StudyBuilder(Builder):
         output_values = None
         while index < len(nodes):
             node = nodes[index]
+            if self._omit_output(node):
+                output_values = None
+                index += 1
+                continue
             if index in matrix_groups:
                 end, items = matrix_groups[index]
                 out.extend(items)
@@ -1577,3 +1581,6 @@ class StudyBuilder(Builder):
                     output_values = values
             index += 1
         return out
+
+    def _omit_output(self, node: Any) -> bool:
+        return False
